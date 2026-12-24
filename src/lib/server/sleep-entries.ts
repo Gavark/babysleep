@@ -82,14 +82,16 @@ export function upsertEntry(db: DB, babyId: number, date: string, patch: EntryPa
       .where(eq(schema.sleepEntries.id, existing.id)).run();
   }
   // Reconcile the push queue after any write. recomputeNextPush is idempotent
-  // and inexpensive (single SELECT + at most 2 writes), so calling it on
+  // and inexpensive (it only reads the last few days), so calling it on
   // every upsert (including night_rating changes that don't affect the
   // timer) is acceptable.
-  recomputeNextPush(db, babyId, date);
+  recomputeNextPush(db, babyId);
 }
 
 export function deleteEntry(db: DB, entryId: number) {
-  db.delete(schema.sleepEntries).where(eq(schema.sleepEntries.id, entryId)).run();
+  const deleted = db.delete(schema.sleepEntries).where(eq(schema.sleepEntries.id, entryId))
+    .returning({ babyId: schema.sleepEntries.babyId }).all()[0];
+  if (deleted) recomputeNextPush(db, deleted.babyId);
 }
 
 /** Set or clear the manual night-quality rating for a (baby, date). Creates the entry if missing. */

@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { makeTestDb } from '../../helpers/db';
 import { recomputeNextPush } from '../../../src/lib/server/push/schedule';
-import { upsertEntry } from '../../../src/lib/server/sleep-entries';
+import { deleteEntry, getEntryForBabyDate, upsertEntry } from '../../../src/lib/server/sleep-entries';
 import { isNull, and, eq } from 'drizzle-orm';
 import * as schema from '../../../src/lib/server/db/schema';
 
@@ -59,7 +59,7 @@ describe('recomputeNextPush', () => {
     const wakeTime = `${hh}:${mm}`;
 
     upsertEntry(tdb.db, babyId, today, { wakeTime });
-    recomputeNextPush(tdb.db, babyId, today);
+    recomputeNextPush(tdb.db, babyId);
 
     const pending = pendingFor(tdb, babyId);
     expect(pending.length).toBe(1);
@@ -79,10 +79,10 @@ describe('recomputeNextPush', () => {
     const nap1EndMM = String(nap1Min % 60).padStart(2, '0');
 
     upsertEntry(tdb.db, babyId, today, { wakeTime: `${wakeHH}:${wakeMM}` });
-    recomputeNextPush(tdb.db, babyId, today);
+    recomputeNextPush(tdb.db, babyId);
 
     upsertEntry(tdb.db, babyId, today, { nap1Start: '08:00', nap1End: `${nap1EndHH}:${nap1EndMM}` });
-    recomputeNextPush(tdb.db, babyId, today);
+    recomputeNextPush(tdb.db, babyId);
 
     expect(pendingFor(tdb, babyId).length).toBe(1); // at most one active
     const cancelled = allFor(tdb, babyId).filter(r => r.cancelledAt !== null);
@@ -101,6 +101,26 @@ describe('recomputeNextPush', () => {
     expect(pending.map(r => r.kind)).toEqual(['nap_too_long']);
     // 09:00 Paris (UTC+2) + 4 h = 11:00 UTC
     expect(pending[0].fireAt).toBe(Date.UTC(2099, 5, 15, 11, 0, 0) / 1000);
+  });
+
+  it.each([
+    ['long-nap', { wakeTime: '07:00', nap1Start: '09:00' }],
+    ['wake-window', { wakeTime: '07:00' }]
+  ])('keeps the %s alert when another day is edited', (_label, patch) => {
+    upsertEntry(tdb.db, babyId, '2099-06-15', patch);
+    const [before] = pendingFor(tdb, babyId);
+
+    const twoDaysAgo = new Date(Date.now() - 2 * 86_400_000).toISOString().slice(0, 10);
+    upsertEntry(tdb.db, babyId, twoDaysAgo, { bedtime: '20:00' });
+
+    const after = pendingFor(tdb, babyId);
+    expect(after.map(r => [r.kind, r.fireAt])).toEqual([[before.kind, before.fireAt]]);
+  });
+
+  it('cancels the alert when its day is deleted', () => {
+    upsertEntry(tdb.db, babyId, '2099-06-15', { nap1Start: '09:00' });
+    deleteEntry(tdb.db, getEntryForBabyDate(tdb.db, babyId, '2099-06-15')!.id);
+    expect(pendingFor(tdb, babyId).length).toBe(0);
   });
 
   it('cancels the long-nap alert when the nap ends', () => {
@@ -142,11 +162,11 @@ describe('recomputeNextPush', () => {
     const nap1EndMM = String(nap1Min % 60).padStart(2, '0');
 
     upsertEntry(tdb.db, babyId, today, { wakeTime: '07:00', nap1Start: '08:00', nap1End: `${nap1EndHH}:${nap1EndMM}` });
-    recomputeNextPush(tdb.db, babyId, today);
+    recomputeNextPush(tdb.db, babyId);
     expect(pendingFor(tdb, babyId).length).toBe(1);
 
     upsertEntry(tdb.db, babyId, today, { bedtime: '20:00' });
-    recomputeNextPush(tdb.db, babyId, today);
+    recomputeNextPush(tdb.db, babyId);
 
     expect(pendingFor(tdb, babyId).length).toBe(0);
   });
@@ -154,7 +174,7 @@ describe('recomputeNextPush', () => {
   it('does not insert when fire_at is in the past (editing yesterday)', () => {
     const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
     upsertEntry(tdb.db, babyId, yesterday, { wakeTime: '07:00' });
-    recomputeNextPush(tdb.db, babyId, yesterday);
+    recomputeNextPush(tdb.db, babyId);
 
     expect(pendingFor(tdb, babyId).length).toBe(0);
   });
@@ -167,9 +187,9 @@ describe('recomputeNextPush', () => {
     const wakeMM = String(wakeMin % 60).padStart(2, '0');
 
     upsertEntry(tdb.db, babyId, today, { wakeTime: `${wakeHH}:${wakeMM}` });
-    recomputeNextPush(tdb.db, babyId, today);
-    recomputeNextPush(tdb.db, babyId, today);
-    recomputeNextPush(tdb.db, babyId, today);
+    recomputeNextPush(tdb.db, babyId);
+    recomputeNextPush(tdb.db, babyId);
+    recomputeNextPush(tdb.db, babyId);
     expect(pendingFor(tdb, babyId).length).toBe(1);
   });
 
@@ -181,7 +201,7 @@ describe('recomputeNextPush', () => {
 
     const futureDate = '2099-06-15';
     upsertEntry(tdb.db, babyId, futureDate, { wakeTime: '07:00' });
-    recomputeNextPush(tdb.db, babyId, futureDate);
+    recomputeNextPush(tdb.db, babyId);
 
     const pending = pendingFor(tdb, babyId);
     expect(pending.length).toBe(1);
@@ -196,7 +216,7 @@ describe('recomputeNextPush', () => {
 
     const futureDate = '2099-06-15';
     upsertEntry(tdb.db, babyId, futureDate, { wakeTime: '07:00' });
-    recomputeNextPush(tdb.db, babyId, futureDate);
+    recomputeNextPush(tdb.db, babyId);
 
     const pending = pendingFor(tdb, babyId);
     expect(pending.length).toBe(1);
@@ -219,7 +239,7 @@ describe('recomputeNextPush', () => {
       nap4Start: '15:00', nap4End: '15:30',
       nap5Start: '17:00', nap5End: '17:30'
     });
-    recomputeNextPush(tdb.db, babyId, today);
+    recomputeNextPush(tdb.db, babyId);
 
     expect(pendingFor(tdb, babyId).length).toBe(0);
   });
@@ -229,7 +249,7 @@ describe('recomputeNextPush', () => {
 
     const futureDate = '2099-06-15';
     upsertEntry(tdb.db, babyId, futureDate, { wakeTime: '07:00', timezone: 'America/Guadeloupe' });
-    recomputeNextPush(tdb.db, babyId, futureDate);
+    recomputeNextPush(tdb.db, babyId);
 
     const pending = pendingFor(tdb, babyId);
     expect(pending.length).toBe(1);
