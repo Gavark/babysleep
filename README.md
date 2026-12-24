@@ -54,7 +54,7 @@ dans un fichier SQLite unique sur un volume Docker que tu contrôles.
 - **PWA** — installable depuis le navigateur ; mode standalone iOS avec
   apple-touch-icon et metas dédiées.
 - **Notifications Web Push** — alerte opt-in par appareil quand la fenêtre
-  d'éveil est dépassée ; fonctionne sur Chrome/Firefox/Edge desktop et mobile,
+  d'éveil est dépassée ou qu'une sieste dure plus de 4 h ; fonctionne sur Chrome/Firefox/Edge desktop et mobile,
   Safari iOS 16.4+ (PWA installée à l'écran d'accueil).
 - **Fuseaux horaires** — overrides par utilisateur, par bébé et par entrée.
 
@@ -179,7 +179,8 @@ partage réseau) et n'y garde que les 7 derniers jours.
 ## Notifications Web Push
 
 L'appli sait t'envoyer une notification quand la fenêtre d'éveil d'un bébé
-est dépassée. C'est opt-in par appareil : tu actives depuis `/account/notifications`
+est dépassée, ou quand une sieste est toujours en cours après 4 h (au cas où tu
+aurais oublié de l'arrêter). C'est opt-in par appareil : tu actives depuis `/account/notifications`
 ou directement depuis la page Aujourd'hui.
 
 - Les clés VAPID sont générées automatiquement au premier démarrage du serveur

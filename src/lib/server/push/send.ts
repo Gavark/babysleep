@@ -7,8 +7,20 @@ import { deleteSubscriptionByEndpoint } from './subscribe';
 
 type DB = BaseSQLiteDatabase<'sync', unknown, typeof schema>;
 
+export type PushKind = 'wake_window_exceeded' | 'nap_too_long';
+
+/**
+ * How long the push service keeps the message for an unreachable phone.
+ * A wake-window alert is only useful right away; a forgotten nap still is
+ * an hour later.
+ */
+const TTL_SEC: Record<PushKind, number> = {
+  wake_window_exceeded: 60,
+  nap_too_long: 3600
+};
+
 export type PushPayload = {
-  kind: 'wake_window_exceeded';
+  kind: PushKind;
   babyId: number;
   babyName: string;
   locale: 'fr' | 'en';
@@ -44,7 +56,7 @@ export async function sendOne(
         keys: { p256dh: sub.p256dh, auth: sub.auth }
       },
       JSON.stringify(payload),
-      { vapidDetails: vapidDetails(keys), TTL: 60 }
+      { vapidDetails: vapidDetails(keys), TTL: TTL_SEC[payload.kind] }
     );
     const t = Math.floor(Date.now() / 1000);
     db.update(schema.pushSubscriptions)

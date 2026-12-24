@@ -9,8 +9,12 @@ import { ageInMonths } from '../../sleep-calc';
 import { paramsForAge } from '../../age-params';
 import { parseHHMM, isValidHHMM } from '../../time';
 import { resolveTimezone, localHHMMToEpoch } from '../../tz';
+import type { PushKind } from './send';
 
 type DB = BaseSQLiteDatabase<'sync', unknown, typeof schema>;
+
+/** A nap still open after this long was most likely never ended in the app. */
+const LONG_NAP_SEC = 4 * 3600;
 
 /**
  * Cancel any pending push for this baby (table invariant: at most one
@@ -33,11 +37,12 @@ function cancelAllPending(db: DB, babyId: number): void {
  * fire for this baby on this date?" and reconcile the queue.
  *
  * Rules:
- *  - if no wakeTime → no pending
- *  - if a nap is in progress → no pending (parent knows)
  *  - if bedtime → no pending (day done)
+ *  - if a nap is in progress → 'nap_too_long' at nap start + 4 h (pauses ignored)
+ *  - if no wakeTime → no pending
  *  - if all expected naps taken → no pending
- *  - otherwise compute fire_at = lastEventTime + awakeWindow, insert iff fire_at > now
+ *  - otherwise 'wake_window_exceeded' at lastEventTime + awakeWindow
+ * A row is only inserted when its fire_at is in the future.
  */
 export function recomputeNextPush(db: DB, babyId: number, date: string): void {
   cancelAllPending(db, babyId);
@@ -53,13 +58,18 @@ export function recomputeNextPush(db: DB, babyId: number, date: string): void {
       eq(schema.sleepEntries.date, date)
     ))
     .all()[0];
-  if (!entry || !entry.wakeTime || !isValidHHMM(entry.wakeTime)) return;
+  if (!entry) return;
 
   if (entry.bedtime && isValidHHMM(entry.bedtime)) return;
 
-  const refDate = new Date(date + 'T12:00:00Z');
-  const months = ageInMonths(baby.birthDate, baby.ageOverrideMonths ?? undefined, refDate);
-  const ageParams = paramsForAge(months);
+  // Resolve the baby's wall-clock timezone (entry override → baby default →
+  // user default → Europe/Paris fallback). Without this, fire_at would be
+  // computed in the process TZ and silently land in the past for any baby
+  // outside the container's zone.
+  const user = db.select().from(schema.users)
+    .where(eq(schema.users.id, baby.userId))
+    .all()[0];
+  const effectiveTz = resolveTimezone(entry.timezone, baby.timezone, user?.timezone ?? null);
 
   type Pair = { start: string | null; end: string | null };
   const pairs: Pair[] = [
@@ -72,15 +82,24 @@ export function recomputeNextPush(db: DB, babyId: number, date: string): void {
     { start: entry.nap7Start, end: entry.nap7End },
     { start: entry.nap8Start, end: entry.nap8End }
   ];
+
+  const openNap = pairs.find(p => p.start && isValidHHMM(p.start) && (!p.end || !isValidHHMM(p.end)));
+  if (openNap?.start) {
+    schedulePush(db, babyId, 'nap_too_long', localHHMMToEpoch(date, openNap.start, effectiveTz) + LONG_NAP_SEC);
+    return;
+  }
+
+  if (!entry.wakeTime || !isValidHHMM(entry.wakeTime)) return;
+
+  const refDate = new Date(date + 'T12:00:00Z');
+  const months = ageInMonths(baby.birthDate, baby.ageOverrideMonths ?? undefined, refDate);
+  const ageParams = paramsForAge(months);
+
   let lastEventMinutes = parseHHMM(entry.wakeTime);
   let lastEventIndex = -1; // -1 = wake, 0..7 = after nap i
 
   for (let i = 0; i < pairs.length; i++) {
     const p = pairs[i];
-    if (p.start && isValidHHMM(p.start) && (!p.end || !isValidHHMM(p.end))) {
-      // Nap in progress.
-      return;
-    }
     if (p.start && p.end && isValidHHMM(p.start) && isValidHHMM(p.end)) {
       lastEventMinutes = parseHHMM(p.end);
       lastEventIndex = i;
@@ -95,25 +114,19 @@ export function recomputeNextPush(db: DB, babyId: number, date: string): void {
   const windowMin = lastEventIndex === -1 ? ageParams.firstAwakeWindowMin : ageParams.awakeWindowMin;
   const fireAtLocalMinutes = lastEventMinutes + windowMin;
 
-  // Resolve the baby's wall-clock timezone (entry override → baby default →
-  // user default → Europe/Paris fallback). Without this, fire_at would be
-  // computed in the process TZ and silently land in the past for any baby
-  // outside the container's zone.
-  const user = db.select().from(schema.users)
-    .where(eq(schema.users.id, baby.userId))
-    .all()[0];
-  const effectiveTz = resolveTimezone(entry.timezone, baby.timezone, user?.timezone ?? null);
   const hh = Math.floor(fireAtLocalMinutes / 60);
   const mm = fireAtLocalMinutes % 60;
   const fireAtHHMM = `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
-  const fireAt = localHHMMToEpoch(date, fireAtHHMM, effectiveTz);
+  schedulePush(db, babyId, 'wake_window_exceeded', localHHMMToEpoch(date, fireAtHHMM, effectiveTz));
+}
 
+function schedulePush(db: DB, babyId: number, kind: PushKind, fireAt: number): void {
   const now = Math.floor(Date.now() / 1000);
   if (fireAt <= now) return; // already past
 
   db.insert(schema.scheduledPushes).values({
     babyId,
-    kind: 'wake_window_exceeded',
+    kind,
     fireAt,
     createdAt: now
   }).run();

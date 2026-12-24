@@ -48,7 +48,7 @@ a single SQLite file on a Docker volume you control.
 - **PWA** — installable from the browser; iOS standalone-capable with the
   proper apple-touch-icon and metas.
 - **Web Push notifications** — opt-in per device, fires when the wake window
-  is exceeded; works on Chrome/Firefox/Edge desktop and mobile, plus iOS
+  is exceeded or a nap runs past 4 h; works on Chrome/Firefox/Edge desktop and mobile, plus iOS
   Safari 16.4+ (PWA installed to the home screen).
 - **Timezone-aware** — per-user, per-baby, and per-entry overrides.
 
@@ -170,7 +170,8 @@ Drive, OneDrive, a network share) and keeps only the last 7 days there.
 
 ## Web Push notifications
 
-The app can send you a push notification when a baby's wake window is exceeded.
+The app can send you a push notification when a baby's wake window is exceeded,
+or when a nap is still running after 4 h (in case you forgot to end it).
 It's opt-in per device: enable it from `/account/notifications` or directly
 from the Today page.
 

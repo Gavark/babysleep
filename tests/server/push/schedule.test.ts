@@ -89,19 +89,48 @@ describe('recomputeNextPush', () => {
     expect(cancelled.length).toBeGreaterThanOrEqual(1);
   });
 
-  it('cancels pending when nap is in progress (no end yet)', () => {
-    const today = new Date().toISOString().slice(0, 10);
-    const now = new Date();
-    const wakeMin = now.getHours() * 60 + now.getMinutes() + 1;
-    const wakeHH = String(Math.floor(wakeMin / 60) % 24).padStart(2, '0');
-    const wakeMM = String(wakeMin % 60).padStart(2, '0');
+  it('replaces the wake-window alert with a long-nap alert while a nap is in progress', () => {
+    tdb.sqlite.prepare("UPDATE babies SET timezone = 'Europe/Paris' WHERE id = ?").run(babyId);
+    const date = '2099-06-15';
+    upsertEntry(tdb.db, babyId, date, { wakeTime: '07:00' });
+    expect(pendingFor(tdb, babyId).map(r => r.kind)).toEqual(['wake_window_exceeded']);
 
-    upsertEntry(tdb.db, babyId, today, { wakeTime: `${wakeHH}:${wakeMM}` });
-    recomputeNextPush(tdb.db, babyId, today);
+    upsertEntry(tdb.db, babyId, date, { nap1Start: '09:00' });
 
-    upsertEntry(tdb.db, babyId, today, { nap1Start: '09:00' });
-    recomputeNextPush(tdb.db, babyId, today);
+    const pending = pendingFor(tdb, babyId);
+    expect(pending.map(r => r.kind)).toEqual(['nap_too_long']);
+    // 09:00 Paris (UTC+2) + 4 h = 11:00 UTC
+    expect(pending[0].fireAt).toBe(Date.UTC(2099, 5, 15, 11, 0, 0) / 1000);
+  });
 
+  it('cancels the long-nap alert when the nap ends', () => {
+    const date = '2099-06-15';
+    upsertEntry(tdb.db, babyId, date, { wakeTime: '07:00', nap1Start: '09:00' });
+    upsertEntry(tdb.db, babyId, date, { nap1End: '10:00' });
+    expect(pendingFor(tdb, babyId).map(r => r.kind)).not.toContain('nap_too_long');
+  });
+
+  it('follows a corrected nap start', () => {
+    const date = '2099-06-15';
+    upsertEntry(tdb.db, babyId, date, { wakeTime: '07:00', nap1Start: '09:00' });
+    const before = pendingFor(tdb, babyId)[0].fireAt;
+    upsertEntry(tdb.db, babyId, date, { nap1Start: '09:30' });
+    const pending = pendingFor(tdb, babyId);
+    expect(pending.length).toBe(1);
+    expect(pending[0].fireAt - before).toBe(30 * 60);
+  });
+
+  it('schedules the long-nap alert even without a wake time, and past midnight', () => {
+    tdb.sqlite.prepare("UPDATE babies SET timezone = 'UTC' WHERE id = ?").run(babyId);
+    upsertEntry(tdb.db, babyId, '2099-06-15', { nap1Start: '21:00' });
+    const pending = pendingFor(tdb, babyId);
+    expect(pending.length).toBe(1);
+    expect(pending[0].fireAt).toBe(Date.UTC(2099, 5, 16, 1, 0, 0) / 1000);
+  });
+
+  it('does not schedule a long-nap alert once the 4 h are already past', () => {
+    const twoDaysAgo = new Date(Date.now() - 2 * 86_400_000).toISOString().slice(0, 10);
+    upsertEntry(tdb.db, babyId, twoDaysAgo, { wakeTime: '07:00', nap1Start: '09:00' });
     expect(pendingFor(tdb, babyId).length).toBe(0);
   });
 

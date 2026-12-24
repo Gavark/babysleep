@@ -60,6 +60,21 @@ describe('scanAndFire', () => {
     expect(row.firedAt).toBeGreaterThan(0);
   });
 
+  it('sends the long-nap message, kept an hour for an unreachable phone', async () => {
+    const now = Math.floor(Date.now() / 1000);
+    registerSubscription(tdb.db, userId, { endpoint: 'https://push.example/a', p256dh: 'P', auth: 'A', userAgent: null });
+    tdb.sqlite.prepare("INSERT INTO scheduled_pushes (baby_id, kind, fire_at, created_at) VALUES (?, 'nap_too_long', ?, ?)").run(babyId, now - 10, now);
+    vi.mocked(webpush.sendNotification).mockResolvedValue(undefined as any);
+
+    await scanAndFire(tdb.db);
+
+    const [, body, options] = vi.mocked(webpush.sendNotification).mock.calls[0];
+    const payload = JSON.parse(body as string);
+    expect(payload.kind).toBe('nap_too_long');
+    expect(payload.title).toBe('Léo : sieste de plus de 4 h');
+    expect(options?.TTL).toBe(3600);
+  });
+
   it('does not fire rows whose fire_at is in the future', async () => {
     const now = Math.floor(Date.now() / 1000);
     registerSubscription(tdb.db, userId, { endpoint: 'https://push.example/a', p256dh: 'P', auth: 'A', userAgent: null });

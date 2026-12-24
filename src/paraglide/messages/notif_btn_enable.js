@@ -6,17 +6,17 @@ import { getLocale, experimentalStaticLocale } from '../runtime.js';
 /** @typedef {{}} Notif_Btn_EnableInputs */
 
 const fr_notif_btn_enable = /** @type {(inputs: Notif_Btn_EnableInputs) => LocalizedString} */ () => {
-	return /** @type {LocalizedString} */ (`Activer les alertes de fenêtre d'éveil`)
+	return /** @type {LocalizedString} */ (`Activer les alertes de sommeil`)
 };
 
 const en_notif_btn_enable = /** @type {(inputs: Notif_Btn_EnableInputs) => LocalizedString} */ () => {
-	return /** @type {LocalizedString} */ (`Enable wake-window alerts`)
+	return /** @type {LocalizedString} */ (`Enable sleep alerts`)
 };
 
 /**
 * | output |
 * | --- |
-* | "Enable wake-window alerts" |
+* | "Enable sleep alerts" |
 *
 * @param {Notif_Btn_EnableInputs} inputs
 * @param {{ locale?: "fr" | "en" }} options

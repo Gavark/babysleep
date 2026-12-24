@@ -76,6 +76,8 @@ async function handlePush(p: PushPayload) {
   const todayUrl = `/app/babies/${p.babyId}/today`;
   // If a focused tab on this baby's Today page is already open, postMessage
   // to it instead of showing the OS notification (no redundant nag).
+  // A forgotten nap always gets the real notification: the page has no
+  // other way to say so.
   const focusedTarget = clients.find((c) => {
     try {
       const url = new URL(c.url);
@@ -84,7 +86,7 @@ async function handlePush(p: PushPayload) {
       return false;
     }
   });
-  if (focusedTarget) {
+  if (focusedTarget && p.kind === 'wake_window_exceeded') {
     (focusedTarget as Client).postMessage({ type: 'wake-window-exceeded', payload: p });
     return;
   }
@@ -93,7 +95,7 @@ async function handlePush(p: PushPayload) {
     body: p.body,
     icon: '/icon-192.png',
     badge: '/icon-192.png',
-    tag: `wake-window-${p.babyId}`,
+    tag: `${p.kind === 'nap_too_long' ? 'long-nap' : 'wake-window'}-${p.babyId}`,
     data: { url: p.url }
   });
 }

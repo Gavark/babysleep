@@ -1,7 +1,7 @@
 import { eq, and, isNull, lte, gte, lt, or, isNotNull } from 'drizzle-orm';
 import type { BaseSQLiteDatabase } from 'drizzle-orm/sqlite-core';
 import * as schema from '../db/schema';
-import { sendOne, type PushPayload } from './send';
+import { sendOne, type PushKind, type PushPayload } from './send';
 import * as m from '#paraglide/messages.js';
 
 type DB = BaseSQLiteDatabase<'sync', unknown, typeof schema>;
@@ -43,13 +43,17 @@ async function fireOne(db: DB, row: typeof schema.scheduledPushes.$inferSelect):
   const subs = db.select().from(schema.pushSubscriptions).where(eq(schema.pushSubscriptions.userId, user.id)).all();
 
   const localeNarrow: 'fr' | 'en' = user.locale === 'en' ? 'en' : 'fr';
+  const kind: PushKind = row.kind === 'nap_too_long' ? 'nap_too_long' : 'wake_window_exceeded';
+  const [title, body] = kind === 'nap_too_long'
+    ? [m.push_long_nap_title, m.push_long_nap_body]
+    : [m.push_payload_title, m.push_payload_body];
   const payload: PushPayload = {
-    kind: 'wake_window_exceeded',
+    kind,
     babyId: baby.id,
     babyName: baby.name,
     locale: localeNarrow,
-    title: m.push_payload_title({ name: baby.name }, { locale: localeNarrow }),
-    body: m.push_payload_body({ name: baby.name }, { locale: localeNarrow }),
+    title: title({ name: baby.name }, { locale: localeNarrow }),
+    body: body({ name: baby.name }, { locale: localeNarrow }),
     url: `/app/babies/${baby.id}/today`
   };
 
