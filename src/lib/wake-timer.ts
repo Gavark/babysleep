@@ -42,7 +42,7 @@ export function inProgressNapSlot(naps: TimerInput['naps']): number | null {
  * Falls back to the host's local clock when no timezone is supplied, which
  * keeps the single-timezone case (and existing callers) unchanged.
  */
-function nowMinutesOfDay(now: Date, tz?: string): number {
+export function nowMinutesOfDay(now: Date, tz?: string): number {
   if (!tz) return now.getHours() * 60 + now.getMinutes();
   const parts = new Intl.DateTimeFormat('en-GB', {
     timeZone: tz,

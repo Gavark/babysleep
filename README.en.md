@@ -20,7 +20,9 @@ BabySleep is a small web app you run on your own machine (Raspberry Pi, NAS,
 VPS, laptop: whatever runs Docker). It helps you:
 
 - Log your baby's wake time, naps, and bedtime
-- See an age-appropriate suggestion for the next nap and tonight's bedtime
+- See an age-appropriate suggestion for the next nap and tonight's bedtime;
+  after about two weeks of complete days, the bedtime adapts to your baby's
+  own habits (computed locally, nothing leaves your server)
 - Track progress over weeks with a calendar and a stats page
 - Rate each night manually (good / so-so / rough) for at-a-glance review later
 - Share access with a partner via private invitations

@@ -14,6 +14,7 @@
     ageMonths={data.ageMonths}
     ageParams={data.ageParams}
     beforeBedAvgMin={data.beforeBedAvgMin}
+    bedtimeHistory={data.bedtimeHistory}
     effectiveTz={data.effectiveTz}
     locale={data.locale}
   />

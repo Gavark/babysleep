@@ -6,6 +6,7 @@ import { getEntryForBabyDate, listEntriesInRange, upsertEntry } from '#lib/serve
 import { ageInMonths, ageInMonthsOnDate } from '#lib/sleep-calc.ts';
 import { addDaysISO } from '#lib/calendar.ts';
 import { meanAwakeBeforeBed } from '#lib/naps.ts';
+import { FORECAST_DAYS, forecastHistory } from '#lib/bedtime-forecast.ts';
 import { paramsForAge } from '#lib/age-params.ts';
 import { todayISOInTZ, resolveTimezone } from '#lib/tz.ts';
 import * as m from '#paraglide/messages.js';
@@ -25,11 +26,13 @@ export const load: PageServerLoad = ({ locals, params }) => {
   const params_ = paramsForAge(months);
   // Last nap → bedtime, averaged over the 30 days before today (today is not
   // over yet), each day judged against the recommendation for its own age.
-  const past = listEntriesInRange(db, baby.id, addDaysISO(today, -30), addDaysISO(today, -1));
-  const beforeBedAvgMin = meanAwakeBeforeBed(past, (e) =>
-    paramsForAge(ageInMonthsOnDate(baby.birthDate, baby.ageOverrideMonths, String(e.date))).beforeBedWindowMin
-  );
-  return { baby, today, entry, ageMonths: months, ageParams: params_, effectiveTz, userTimezone, beforeBedAvgMin };
+  const beforeBedTarget = (e: Record<string, unknown>) =>
+    paramsForAge(ageInMonthsOnDate(baby.birthDate, baby.ageOverrideMonths, String(e.date))).beforeBedWindowMin;
+  const past = listEntriesInRange(db, baby.id, addDaysISO(today, -FORECAST_DAYS), addDaysISO(today, -1));
+  const monthAgo = addDaysISO(today, -30);
+  const beforeBedAvgMin = meanAwakeBeforeBed(past.filter((e) => e.date >= monthAgo), beforeBedTarget);
+  const bedtimeHistory = forecastHistory(past, today, beforeBedTarget);
+  return { baby, today, entry, ageMonths: months, ageParams: params_, effectiveTz, userTimezone, beforeBedAvgMin, bedtimeHistory };
 };
 
 export const actions: Actions = {
