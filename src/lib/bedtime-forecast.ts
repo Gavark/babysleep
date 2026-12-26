@@ -17,7 +17,7 @@ export const MIN_FORECAST_DAYS = 14;
 
 const HALF_LIFE_DAYS = 30;
 const RIDGE = 8;
-/** The mean error is around 35 min: finer steps would only flicker. */
+/** The mean error is 35 to 45 min: finer steps would only flicker. */
 const ROUND_MIN = 5;
 /** Shorter than this before bed, or a longer nap, is a typing mistake. */
 const MIN_AWAKE_BEFORE_BED = 30;
