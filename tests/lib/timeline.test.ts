@@ -105,4 +105,13 @@ describe('buildTimeline', () => {
     expect(bed.suggested).toBe('');
     expect(bed.ideal).toBe('');
   });
+
+  it('prefers the bedtime learned from recent days, once there are enough', () => {
+    const history = Array.from({ length: 20 }, (_, i) => ({ ago: i + 1, wake: 400, naps: [{ start: 720, end: 840 }], bed: 1170 }));
+    const bed = (h: typeof history) => buildTimeline({
+      fields: f({ wake_time: '06:40' }), napCount: 3, ageParams, desiredWakeTime: null, history: h, nowMin: 600
+    }).rows.at(-1);
+    expect(bed(history)).toMatchObject({ suggested: '19:30', learned: true });
+    expect(bed(history.slice(0, 5))).toMatchObject({ learned: false });
+  });
 });

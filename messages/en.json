@@ -170,6 +170,7 @@
   "today_ideal_bedtime_sub": "For desired wake-up {time}",
   "today_suggested_bedtime_label": "Suggested bedtime",
   "today_suggested_bedtime_sub": "Based on recorded naps",
+  "today_suggested_bedtime_learned": "From {days} recent days and today so far",
   "today_bedtime_label": "Actual bedtime",
   "today_bedtime_save_title": "Save bedtime",
   "today_notes_label": "Notes",

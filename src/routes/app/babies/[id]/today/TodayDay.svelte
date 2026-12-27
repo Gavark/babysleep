@@ -20,6 +20,7 @@
   } from '#lib/day-form.ts';
   import { buildTimeline, type TimelineRow as Row } from '#lib/timeline.ts';
   import { createAutosave, type SaveState } from '#lib/autosave.ts';
+  import { nowMinutesOfDay } from '#lib/wake-timer.ts';
   import WakeTimer from '#lib/components/WakeTimer.svelte';
   import TimelineRow from '#lib/components/timeline/TimelineRow.svelte';
   import ClearableInput from '#lib/components/timeline/ClearableInput.svelte';
@@ -30,12 +31,12 @@
   import type { PageData } from './$types';
 
   type Entry = PageData['entry'];
-  type Props = Pick<PageData, 'baby' | 'entry' | 'ageMonths' | 'ageParams' | 'effectiveTz' | 'locale' | 'beforeBedAvgMin'> & {
+  type Props = Pick<PageData, 'baby' | 'entry' | 'ageMonths' | 'ageParams' | 'effectiveTz' | 'locale' | 'beforeBedAvgMin' | 'bedtimeHistory'> & {
     /** The day shown, `YYYY-MM-DD`. */
     date: string;
   };
 
-  let { baby, date, entry, ageMonths, ageParams, effectiveTz, locale, beforeBedAvgMin }: Props = $props();
+  let { baby, date, entry, ageMonths, ageParams, effectiveTz, locale, beforeBedAvgMin, bedtimeHistory }: Props = $props();
 
   // Captured once, on purpose: the parent keys this component on baby + date,
   // so every save, even one that finishes or chains after leaving the page,
@@ -79,6 +80,8 @@
   /** Name of the form field holding focus: never overwritten by server data. */
   let focused = $state<string | null>(null);
   let formEl: HTMLFormElement | undefined = $state();
+  /** Refreshed every minute: the bedtime forecast depends on the time of day. */
+  let now = $state(new Date());
 
   /** False once the page is gone: a save still in flight then skips all UI work. */
   let mounted = false;
@@ -204,6 +207,7 @@
 
   /** Back to the foreground or back online: retry what failed, then catch up. */
   async function onReturn() {
+    now = new Date();
     autosave.flush();
     if (await rollOverIfNewDay()) return;
     void fetchServerEntry();
@@ -247,6 +251,7 @@
     window.addEventListener('online', onReturn);
     // A page kept on screen past midnight (tablet, desktop) never "returns".
     const dayCheck = setInterval(() => {
+      now = new Date();
       if (document.visibilityState === 'visible') void rollOverIfNewDay();
     }, 60_000);
     return () => {
@@ -341,7 +346,9 @@
       fields,
       napCount,
       ageParams,
-      desiredWakeTime: baby.desiredWakeTime ?? null
+      desiredWakeTime: baby.desiredWakeTime ?? null,
+      history: bedtimeHistory,
+      nowMin: nowMinutesOfDay(now, effectiveTz)
     })
   );
 
@@ -500,7 +507,7 @@
           <div class="reminder">
             <div class="reminder-meta">
               <span class="reminder-label">{m.today_suggested_bedtime_label()}</span>
-              <span class="reminder-sub">{m.today_suggested_bedtime_sub()}</span>
+              <span class="reminder-sub">{bed.learned ? m.today_suggested_bedtime_learned({ days: bedtimeHistory.length }) : m.today_suggested_bedtime_sub()}</span>
             </div>
             <span class="reminder-value">{bed.suggested || m.today_value_empty()}</span>
           </div>

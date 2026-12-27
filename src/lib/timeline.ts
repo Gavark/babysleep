@@ -4,6 +4,7 @@
  */
 import type { AgeParams } from './age-params';
 import { napPairs, type DayFields } from './day-form';
+import { forecastBedtime, type ForecastDay } from './bedtime-forecast';
 import { idealBedtime, suggestedBedtime, suggestNapEnd, suggestNextNap } from './sleep-calc';
 import { isValidHHMM, parseHHMM } from './time';
 
@@ -20,7 +21,7 @@ export type TimelineRow =
       suggestedStart: string;
       suggestedEnd: string;
     }
-  | { kind: 'bedtime'; state: 'done' | 'upcoming'; time: string; suggested: string; ideal: string };
+  | { kind: 'bedtime'; state: 'done' | 'upcoming'; time: string; suggested: string; learned: boolean; ideal: string };
 
 /** `nowAfter` is the index of the row the "now" card sits under (0 = the wake row). */
 export type Timeline = { rows: TimelineRow[]; nowAfter: number };
@@ -37,8 +38,11 @@ export function buildTimeline(input: {
   napCount: number;
   ageParams: AgeParams;
   desiredWakeTime: string | null;
+  /** Recent days and the time of day, for a bedtime learned from habits. */
+  history?: ForecastDay[];
+  nowMin?: number;
 }): Timeline {
-  const { fields, napCount, ageParams, desiredWakeTime } = input;
+  const { fields, napCount, ageParams, desiredWakeTime, history = [], nowMin } = input;
   const wake = fields.wake_time ?? '';
   const wakeValid = isValidHHMM(wake);
   const pairs = napPairs(fields);
@@ -71,11 +75,13 @@ export function buildTimeline(input: {
   const bedtimeValid = isValidHHMM(bedtime);
   const desiredValid = desiredWakeTime !== null && isValidHHMM(desiredWakeTime);
   const idealSource = desiredValid ? desiredWakeTime : wakeValid ? wake : '';
+  const forecast = nowMin === undefined ? null : forecastBedtime(history, { wake, naps: pairs }, nowMin);
   rows.push({
     kind: 'bedtime',
     state: bedtimeValid ? 'done' : 'upcoming',
     time: bedtime,
-    suggested: wakeValid ? (suggestedBedtime({ wake, naps: pairs }, ageParams) ?? '') : '',
+    suggested: forecast ?? (wakeValid ? (suggestedBedtime({ wake, naps: pairs }, ageParams) ?? '') : ''),
+    learned: forecast !== null,
     ideal: idealSource ? idealBedtime(idealSource, ageParams.nightSleepH) : ''
   });
 

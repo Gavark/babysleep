@@ -19,7 +19,7 @@ type Nap = { startMin: number; endMin: number; durationMin: number };
  * Nth nap of the day. Sorting by start time is what makes "nap 2" mean the
  * same thing across days. Naps are daytime events, so no midnight wrap.
  */
-function collectNaps(e: NapEntry): Nap[] {
+export function collectNaps(e: NapEntry): Nap[] {
   const naps: Nap[] = [];
   for (let i = 1; i <= SLOTS; i++) {
     const start = e[`nap${i}Start`];

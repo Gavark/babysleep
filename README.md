@@ -23,7 +23,8 @@ permet de :
 
 - Enregistrer l'heure de réveil, les siestes et le coucher de bébé
 - Voir une suggestion par tranche d'âge pour la prochaine sieste et l'heure
-  de coucher du soir
+  de coucher du soir ; après une quinzaine de jours complets, le coucher
+  suggéré s'adapte aux habitudes de bébé (calcul local, rien ne sort du serveur)
 - Suivre l'évolution sur plusieurs semaines via un calendrier et une page de
   stats
 - Noter chaque nuit manuellement (bonne / moyenne / mauvaise) pour un repère

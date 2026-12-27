@@ -170,6 +170,7 @@
   "today_ideal_bedtime_sub": "Pour réveil souhaité {time}",
   "today_suggested_bedtime_label": "Coucher suggéré",
   "today_suggested_bedtime_sub": "Basé sur les siestes saisies",
+  "today_suggested_bedtime_learned": "D'après {days} jours récents et la journée en cours",
   "today_bedtime_label": "Coucher effectif",
   "today_bedtime_save_title": "Sauvegarder le coucher",
   "today_notes_label": "Notes",
